@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Coffee Passport</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#f4efe7;margin:0}
+header{background:#2d6a4f;color:#fff;padding:16px;text-align:center}
+main{max-width:800px;margin:auto;padding:16px}
+.card{background:#fff;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 2px 6px #0002}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.sticker{border:2px dashed #2d6a4f;border-radius:10px;padding:10px;text-align:center;cursor:pointer}
+.got{background:#cdeccd;border-style:solid}
+textarea,input{width:100%;padding:8px}
+button{padding:10px 16px;background:#2d6a4f;color:#fff;border:none;border-radius:8px}
+</style></head><body><header><h1>☕ Coffee Passport</h1><div>オリジナル記録アプリ</div></header>
+<main>
+<div class="card"><h2>シールコレクション</h2><div id="grid" class="grid"></div><p id="rate"></p></div>
+<div class="card"><h2>テイスティングノート</h2>
+<input id="coffee" placeholder="コーヒー名"><br><br>
+<textarea id="note" rows="5" placeholder="味や感想を書こう"></textarea><br><br>
+<button onclick="saveNote()">保存</button>
+<p id="saved"></p></div></main>
+<script>
+const names=["ハウスブレンド","グアテマラ","ケニア","コロンビア","エチオピア","スマトラ","季節限定","お気に入り"];
+let got=JSON.parse(localStorage.getItem("stickers")||"[]");
+const grid=document.getElementById("grid");
+function draw(){grid.innerHTML="";
+names.forEach((n,i)=>{let d=document.createElement("div");d.className="sticker"+(got.includes(i)?" got":"");d.textContent=(got.includes(i)?"🏷️ ":"⬜ ")+n;d.onclick=()=>{if(got.includes(i))got=got.filter(x=>x!=i);else got.push(i);localStorage.setItem("stickers",JSON.stringify(got));draw();};grid.appendChild(d);});
+rate.textContent=`達成率 ${got.length}/${names.length}`;}
+draw();
+coffee.value=localStorage.getItem("coffee")||"";note.value=localStorage.getItem("note")||"";
+function saveNote(){localStorage.setItem("coffee",coffee.value);localStorage.setItem("note",note.value);saved.textContent="保存しました！";}
+</script></body></html>
