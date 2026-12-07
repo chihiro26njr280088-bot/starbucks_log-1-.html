@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>クリア録音スタジオ</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Meiryo",sans-serif;color:#f4f7ff;background:#101827}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 15% 10%,#263b60 0,#101827 45%,#0b1220 100%);padding:28px 16px}
+main{max-width:760px;margin:auto}
+header{text-align:center;margin:10px 0 26px}
+.logo{font-size:42px}
+h1{font-size:clamp(25px,5vw,36px);margin:8px 0}
+.sub{color:#aebbd0;margin:0}
+.panel{background:#1a2639;border:1px solid #34445e;border-radius:22px;padding:22px;margin:16px 0;box-shadow:0 14px 35px #0003}
+.status{display:flex;align-items:center;gap:10px;color:#b9c8dc;font-size:14px}
+.dot{width:10px;height:10px;border-radius:50%;background:#64748b}
+.dot.live{background:#fb7185;box-shadow:0 0 12px #fb7185}
+.meter{height:14px;background:#0d1523;border-radius:20px;overflow:hidden;margin:15px 0 6px}
+#level{height:100%;width:0%;background:linear-gradient(90deg,#34d399,#a3e635,#fbbf24);transition:width .08s}
+.small{font-size:13px;color:#9fb0c8}
+.controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+button{border:0;border-radius:14px;padding:13px 18px;font-weight:700;font-size:15px;cursor:pointer;background:#34445e;color:#f4f7ff}
+button:disabled{opacity:.4;cursor:not-allowed}
+.primary{background:#e34f70;color:white}
+.stop{background:#d97706;color:#111827}
+.download{background:#2563eb}
+.toggle{display:flex;align-items:center;gap:10px;margin:12px 0;color:#dce6f5}
+input[type=checkbox]{width:19px;height:19px;accent-color:#60a5fa}
+select{background:#0d1523;color:#f4f7ff;border:1px solid #43536b;border-radius:10px;padding:9px}
+.field{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.track{background:#111c2d;border:1px solid #34445e;border-radius:15px;padding:15px;margin-top:12px}
+.track strong{display:block;margin-bottom:8px}
+audio{width:100%;margin:8px 0}
+.note{font-size:13px;line-height:1.7;color:#aebbd0}
+#message{min-height:22px;color:#fbbf24;font-size:14px;margin-top:10px}
+footer{text-align:center;color:#8292aa;font-size:12px;padding:15px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="logo">🎙️</div>
+  <h1>クリア録音スタジオ</h1>
+  <p class="sub">音楽や声を録音して、再生・保存できるアプリ</p>
+</header>
+
+<section class="panel">
+  <div class="status"><span id="dot" class="dot"></span><span id="status">録音待機中</span></div>
+  <div class="meter"><div id="level"></div></div>
+  <div class="small">マイク入力レベル</div>
+  <div class="controls">
+    <button id="start" class="primary">● 録音開始</button>
+    <button id="stop" class="stop" disabled>■ 録音停止</button>
+  </div>
+  <div id="message" role="status"></div>
+</section>
+
+<section class="panel">
+  <h2>音質設定</h2>
+  <label class="toggle"><input id="noise" type="checkbox" checked> ノイズ抑制を使う</label>
+  <label class="toggle"><input id="echo" type="checkbox" checked> エコー（反響）を抑える</label>
+  <label class="toggle"><input id="gain" type="checkbox" checked> 音量を自動調整する</label>
+  <div class="field">
+    <label for="quality">録音品質</label>
+    <select id="quality">
+      <option value="128000">標準（容量ひかえめ）</option>
+      <option value="192000" selected>高音質</option>
+      <option value="256000">最高音質（対応時）</option>
+    </select>
+  </div>
+  <p class="note">※ノイズ抑制は端末・ブラウザのマイク機能に依存します。音楽の録音では、端末によって音質や効果が変わります。</p>
+</section>
+
+<section class="panel">
+  <h2>録音した音楽</h2>
+  <div id="recordings"><p class="note">まだ録音はありません。録音すると、ここに再生プレーヤーが表示されます。</p></div>
+</section>
+
+<section class="panel">
+  <h2>きれいに録音するコツ</h2>
+  <ul class="note">
+    <li>エアコンや扇風機など、音が出るものを止める。</li>
+    <li>マイクを音源に近づけすぎず、適度な距離を保つ。</li>
+    <li>スピーカーの音をマイクで録るときは、音量を上げすぎない。</li>
+    <li>可能なら静かな部屋で録音する。</li>
+  </ul>
+</section>
+<footer>録音データはこのページ内で処理されます。保存ボタンで端末にダウンロードできます。</footer>
+</main>
+<script>
+const startBtn=document.getElementById('start');
+const stopBtn=document.getElementById('stop');
+const statusText=document.getElementById('status');
+const dot=document.getElementById('dot');
+const levelBar=document.getElementById('level');
+const message=document.getElementById('message');
+const recordings=document.getElementById('recordings');
+let stream=null, recorder=null, chunks=[], audioContext=null, analyser=null, animationId=null, startedAt=0, timerId=null;
+let count=0;
+
+function setStatus(text,live=false){
+  statusText.textContent=text;
+  dot.classList.toggle('live',live);
+}
+function stopMeter(){
+  if(animationId) cancelAnimationFrame(animationId);
+  animationId=null; levelBar.style.width='0%';
+}
+function drawMeter(){
+  if(!analyser) return;
+  const data=new Uint8Array(analyser.fftSize);
+  analyser.getByteTimeDomainData(data);
+  let sum=0;
+  for(const v of data){const n=(v-128)/128;sum+=n*n;}
+  const rms=Math.sqrt(sum/data.length);
+  levelBar.style.width=Math.min(100,Math.max(0,rms*260))+'%';
+  animationId=requestAnimationFrame(drawMeter);
+}
+function formatTime(ms){
+  const s=Math.floor(ms/1000);
+  return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+}
+function addRecording(blob,duration){
+  count++;
+  const url=URL.createObjectURL(blob);
+  const item=document.createElement('div');
+  item.className='track';
+  const title=document.createElement('strong');
+  title.textContent=`録音 ${count} ・ ${formatTime(duration)}`;
+  const player=document.createElement('audio');
+  player.controls=true; player.src=url;
+  const save=document.createElement('button');
+  save.className='download'; save.textContent='⬇ 音声を保存';
+  save.addEventListener('click',()=>{
+    const a=document.createElement('a');
+    a.href=url; a.download=`clear-recording-${count}.webm`; a.click();
+  });
+  item.append(title,player,save);
+  if(count===1) recordings.innerHTML='';
+  recordings.prepend(item);
+}
+async function startRecording(){
+  message.textContent='';
+  if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder){
+    message.textContent='このブラウザでは録音できません。ChromeまたはEdgeで開いてください。';
+    return;
+  }
+  try{
+    const constraints={
+      audio:{
+        noiseSuppression:document.getElementById('noise').checked,
+        echoCancellation:document.getElementById('echo').checked,
+        autoGainControl:document.getElementById('gain').checked
+      }
+    };
+    stream=await navigator.mediaDevices.getUserMedia(constraints);
+    audioContext=new (window.AudioContext||window.webkitAudioContext)();
+    const source=audioContext.createMediaStreamSource(stream);
+    analyser=audioContext.createAnalyser();
+    analyser.fftSize=512;
+    source.connect(analyser);
+    drawMeter();
+
+    const bitrate=Number(document.getElementById('quality').value);
+    const options={audioBitsPerSecond:bitrate};
+    if(MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) options.mimeType='audio/webm;codecs=opus';
+    recorder=new MediaRecorder(stream,options);
+    chunks=[];
+    recorder.ondataavailable=e=>{if(e.data.size>0) chunks.push(e.data);};
+    recorder.onstop=()=>{
+      const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});
+      addRecording(blob,Date.now()-startedAt);
+      stream.getTracks().forEach(t=>t.stop());
+      audioContext?.close();
+      stream=null; audioContext=null; analyser=null;
+      stopMeter();
+      setStatus('録音完了');
+      startBtn.disabled=false; stopBtn.disabled=true;
+      clearInterval(timerId);
+    };
+    recorder.start();
+    startedAt=Date.now();
+    setStatus('録音中… '+formatTime(0),true);
+    timerId=setInterval(()=>setStatus('録音中… '+formatTime(Date.now()-startedAt),true),500);
+    startBtn.disabled=true; stopBtn.disabled=false;
+  }catch(err){
+    message.textContent=err.name==='NotAllowedError'
+      ?'マイクの使用が許可されていません。ブラウザの設定でマイクを許可してください。'
+      :'マイクを開始できませんでした。マイクが接続されているか確認してください。';
+    setStatus('録音待機中');
+    if(stream) stream.getTracks().forEach(t=>t.stop());
+    stream=null;
+  }
+}
+function stopRecording(){
+  if(recorder && recorder.state!=='inactive') recorder.stop();
+}
+startBtn.addEventListener('click',startRecording);
+stopBtn.addEventListener('click',stopRecording);
+</script>
+</body>
+</html>
